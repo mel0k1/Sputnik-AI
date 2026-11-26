@@ -16,7 +16,6 @@ class Expert(nn.Module):
 
 
 class MicroMoE(nn.Module):
-    # сотни микро-экспертов вместо пары больших; у heavy скрытый слой шире
     def __init__(self, dim, n_expert, expert_hidden, n_heavy, heavy_mult, k_min, k_max, aux_coef):
         super().__init__()
         self.n_expert = n_expert
@@ -32,15 +31,13 @@ class MicroMoE(nn.Module):
         self.router.custom_init()
 
     def _grouped(self, xf, tok, exp, lo, hi):
-        # gather-маппинг: пары (токен, эксперт) -> сортировка -> паддинг -> bmm вместо цикла
-        # пары приходят отсортированными по эксперту из forward
         E, M, D = hi - lo, tok.numel(), xf.shape[1]
         cnt = torch.bincount(exp, minlength=E)
         mp = int(cnt.max())
-        if E * mp * D > (64 << 20) // 4:  # экстремальный перекос роутера — дорогой паддинг
+        if E * mp * D > (64 << 20) // 4:
             return self._loop(xf, tok, exp, lo, hi)
         ptr = torch.cat([cnt.new_zeros(1), cnt.cumsum(0)])
-        slot = exp * mp + (torch.arange(M) - ptr[exp])
+        slot = exp * mp + (torch.arange(M, device=exp.device) - ptr[exp])
         X = xf.new_zeros(E * mp, D)
         X[slot] = xf[tok]
         es = self.experts[lo:hi]
