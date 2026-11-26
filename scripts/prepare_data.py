@@ -47,22 +47,23 @@ def main():
     os.makedirs(args.out, exist_ok=True)
 
     last = args.input[-1]
-    tail, tail_len = [], 0
-    limit = int(os.path.getsize(last) * args.val) + VAL_CHARS  # хвост последнего файла -> val
+    size = os.path.getsize(last)
+    limit = int(size * args.val) + VAL_CHARS
     with open(last, encoding="utf-8", errors="ignore") as f:
-        f.seek(max(0, os.path.getsize(last) - limit * 2))
-        f.readline()  # добиваем до конца строки
+        f.seek(max(0, size - limit * 2))
+        f.readline()
         tail = f.readlines()
+    tail_bytes = sum(len(t.encode("utf-8", "ignore")) for t in tail)
 
     def train_iter():
         for path in args.input[:-1]:
             yield from read_lines(path)
-        limit_chars = os.path.getsize(last) - sum(len(t) for t in tail)
+        limit_bytes = size - tail_bytes
         done = 0
         for line in read_lines(last):
-            done += len(line)
-            if done >= limit_chars:
+            if done >= limit_bytes:
                 break
+            done += len(line.encode("utf-8", "ignore"))
             yield line
 
     def val_iter():
